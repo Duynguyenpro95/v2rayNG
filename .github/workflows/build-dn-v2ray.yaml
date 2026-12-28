@@ -118,6 +118,9 @@ jobs:
               }
 
               fun applyAutoSpoof(configJson: String): Pair<String, Boolean> {
+                  if (!MmkvManager.decodeSettingsBool("pref_dn_auto_spoof", true)) {
+                      return configJson to false
+                  }
                   return try {
                       val root = JsonParser.parseString(configJson).asJsonObject
                       val outbounds = root.getAsJsonArray("outbounds") ?: return configJson to false
@@ -408,6 +411,28 @@ jobs:
           s = s.replace(t, t + "        if (savedInstanceState == null) showDnWelcomeDialog(this)\n", 1)
           open(p, "w", encoding="utf-8").write(s)
 
+          # 2b. Add Auto Spoof SNI switch to SettingsActivity.kt
+          p = "V2rayNG/app/src/main/java/com/v2ray/ang/ui/mobile/SettingsActivity.kt"
+          s = open(p, encoding="utf-8").read()
+          t_state = "    var useHevTun by rememberMmkvBool(AppConfig.PREF_USE_HEV_TUNNEL, true)\n"
+          assert t_state in s, "useHevTun state not found"
+          s = s.replace(
+              t_state,
+              t_state + '    var dnAutoSpoof by rememberMmkvBool("pref_dn_auto_spoof", true)\n',
+              1
+          )
+          t_ui = "            CollapsiblePreferenceGroupHeader(\n                title = stringResource(R.string.title_ui_settings),"
+          assert t_ui in s, "uiSettings header not found"
+          spoof_switch = '''            SettingsSwitchItem(
+                title = "Tự động Spoof SNI (4G/5G)",
+                summary = "Tự động bật Spoof SNI (decoy222) cho máy chủ TLS khi dùng 4G/5G",
+                checked = dnAutoSpoof,
+                onCheckedChange = { dnAutoSpoof = it }
+            )
+'''
+          s = s.replace(t_ui, spoof_switch + t_ui, 1)
+          open(p, "w", encoding="utf-8").write(s)
+
           # 3. Change applicationId -> com.duynguyen.vpn (remove .fdroid suffix)
           p = "V2rayNG/app/build.gradle.kts"
           s = open(p, encoding="utf-8").read()
@@ -415,11 +440,12 @@ jobs:
           s = s.replace('applicationIdSuffix = ".fdroid"', '// applicationIdSuffix removed for com.duynguyen.vpn', 1)
           open(p, "w", encoding="utf-8").write(s)
 
-          # 4. Rebrand app_name & title_server -> DN v2ray across all locales
+          # 4. Rebrand app_name, app_tile_name & notification_channel_service -> DN v2ray across all locales
           for sf in glob.glob("V2rayNG/app/src/main/res/values*/strings.xml"):
               txt = open(sf, encoding="utf-8").read()
-              txt = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\1DN v2ray\2', txt)
-              txt = re.sub(r'(<string name="title_server">)[^<]*(</string>)', r'\1DN v2ray\2', txt)
+              txt = re.sub(r'(<string name="app_name"[^>]*>)[^<]*(</string>)', r'\1DN v2ray\2', txt)
+              txt = re.sub(r'(<string name="app_tile_name"[^>]*>)[^<]*(</string>)', r'\1DN v2ray\2', txt)
+              txt = re.sub(r'(<string name="notification_channel_service"[^>]*>)[^<]*(</string>)', r'\1DN v2ray service\2', txt)
               open(sf, "w", encoding="utf-8").write(txt)
 
           # 5. Replace launcher icons with .github/dn_v2ray_icon.png
@@ -480,6 +506,12 @@ jobs:
             -Pandroid.injected.signing.key.alias=dnv2ray \
             -Pandroid.injected.signing.key.password=dnv2ray123
 
+      - name: Rename Release APK
+        run: |
+          mkdir -p ${{ github.workspace }}/release_apks
+          SRC=$(ls V2rayNG/app/build/outputs/apk/fdroid/release/*arm64-v8a*.apk | head -n 1)
+          cp "$SRC" "${{ github.workspace }}/release_apks/DN_v2ray_${{ inputs.release_tag }}_arm64-v8a.apk"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -488,6 +520,6 @@ jobs:
           body: |
             ## DN v2ray ${{ inputs.release_tag }}
             - **Package Name:** `com.duynguyen.vpn` (cài đè trực tiếp không mất cấu hình)
-            - **Tính năng:** Tích hợp sẵn **Auto Spoof SNI (`decoy222`)** cho mạng 4G/5G
-            - **Khuyên tải:** Chọn bản **`*-arm64-v8a*.apk`** cho hầu hết điện thoại Android hiện nay.
-          files: V2rayNG/app/build/outputs/apk/fdroid/release/*arm64-v8a*.apk
+            - **Tính năng:** Tích hợp sẵn **Tự động Spoof SNI (`decoy222`)** cho mạng 4G/5G (có nút gạt bật/tắt trong Cài đặt)
+            - **Khuyên tải:** Chọn bản **`DN_v2ray_*_arm64-v8a.apk`** cho hầu hết điện thoại Android hiện nay.
+          files: ${{ github.workspace }}/release_apks/*.apk
