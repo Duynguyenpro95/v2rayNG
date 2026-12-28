@@ -423,13 +423,14 @@ jobs:
           )
           t_ui = "            CollapsiblePreferenceGroupHeader(\n                title = stringResource(R.string.title_ui_settings),"
           assert t_ui in s, "uiSettings header not found"
-          spoof_switch = '''            SettingsSwitchItem(
-                title = "Tự động Spoof SNI (4G/5G)",
-                summary = "Tự động bật Spoof SNI (decoy222) cho máy chủ TLS khi dùng 4G/5G",
-                checked = dnAutoSpoof,
-                onCheckedChange = { dnAutoSpoof = it }
-            )
-'''
+          spoof_switch = (
+              '            SettingsSwitchItem(\n'
+              '                title = "Tự động Spoof SNI (4G/5G)",\n'
+              '                summary = "Tự động bật Spoof SNI (decoy222) cho máy chủ TLS khi dùng 4G/5G",\n'
+              '                checked = dnAutoSpoof,\n'
+              '                onCheckedChange = { dnAutoSpoof = it }\n'
+              '            )\n'
+          )
           s = s.replace(t_ui, spoof_switch + t_ui, 1)
           open(p, "w", encoding="utf-8").write(s)
 
