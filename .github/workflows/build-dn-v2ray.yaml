@@ -86,6 +86,8 @@ jobs:
           package com.v2ray.ang.core
 
           import android.content.Context
+          import android.net.TrafficStats
+          import android.os.Process
           import com.google.gson.GsonBuilder
           import com.google.gson.JsonObject
           import com.google.gson.JsonParser
@@ -105,7 +107,30 @@ jobs:
 
               @Volatile
               private var activeProcess: Process? = null
+              private var lastUidTx: Long = -1L
+              private var lastUidRx: Long = -1L
               private val lock = Any()
+
+              fun queryTrafficDeltaPayload(): String {
+                  val uid = Process.myUid()
+                  val curTx = TrafficStats.getUidTxBytes(uid)
+                  val curRx = TrafficStats.getUidRxBytes(uid)
+                  if (curTx == TrafficStats.UNSUPPORTED.toLong() || curRx == TrafficStats.UNSUPPORTED.toLong()) {
+                      return ""
+                  }
+                  synchronized(lock) {
+                      if (lastUidTx < 0L || lastUidRx < 0L) {
+                          lastUidTx = curTx
+                          lastUidRx = curRx
+                          return ""
+                      }
+                      val txDelta = (curTx - lastUidTx).coerceAtLeast(0L)
+                      val rxDelta = (curRx - lastUidRx).coerceAtLeast(0L)
+                      lastUidTx = curTx
+                      lastUidRx = curRx
+                      return "${AppConfig.TAG_PROXY},${AppConfig.UPLINK},$txDelta;${AppConfig.TAG_PROXY},${AppConfig.DOWNLINK},$rxDelta"
+                  }
+              }
 
               fun isRunning(): Boolean {
                   val p = activeProcess ?: return false
@@ -204,6 +229,9 @@ jobs:
                       pb.redirectErrorStream(true)
                       val proc = pb.start()
                       activeProcess = proc
+                      val uid = Process.myUid()
+                      lastUidTx = TrafficStats.getUidTxBytes(uid)
+                      lastUidRx = TrafficStats.getUidRxBytes(uid)
 
                       Thread {
                           try {
@@ -234,6 +262,8 @@ jobs:
                   synchronized(lock) {
                       val p = activeProcess
                       activeProcess = null
+                      lastUidTx = -1L
+                      lastUidRx = -1L
                       try {
                           p?.destroy()
                       } catch (_: Exception) {}
@@ -400,6 +430,12 @@ jobs:
                       coreController.startLoop(result.content, tunFd)
                   }"""
           s = s.replace("coreController.startLoop(result.content, tunFd)", start_patch, 1)
+          assert "val payload = coreController.queryAllOutboundTrafficStats()" in s, "queryAllOutboundTrafficStats not found"
+          s = s.replace(
+              "val payload = coreController.queryAllOutboundTrafficStats()",
+              "val payload = if (DnAutoSpoofRunner.isRunning()) DnAutoSpoofRunner.queryTrafficDeltaPayload() else coreController.queryAllOutboundTrafficStats()",
+              1
+          )
           s = s.replace("coreController.stopLoop()", "DnAutoSpoofRunner.stop()\n                    coreController.stopLoop()")
           open(p, "w", encoding="utf-8").write(s)
 
