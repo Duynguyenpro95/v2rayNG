@@ -87,7 +87,6 @@ jobs:
 
           import android.content.Context
           import android.net.TrafficStats
-          import android.os.Process
           import com.google.gson.GsonBuilder
           import com.google.gson.JsonObject
           import com.google.gson.JsonParser
@@ -112,7 +111,7 @@ jobs:
               private val lock = Any()
 
               fun queryTrafficDeltaPayload(): String {
-                  val uid = Process.myUid()
+                  val uid = android.os.Process.myUid()
                   val curTx = TrafficStats.getUidTxBytes(uid)
                   val curRx = TrafficStats.getUidRxBytes(uid)
                   if (curTx == TrafficStats.UNSUPPORTED.toLong() || curRx == TrafficStats.UNSUPPORTED.toLong()) {
@@ -229,7 +228,7 @@ jobs:
                       pb.redirectErrorStream(true)
                       val proc = pb.start()
                       activeProcess = proc
-                      val uid = Process.myUid()
+                      val uid = android.os.Process.myUid()
                       lastUidTx = TrafficStats.getUidTxBytes(uid)
                       lastUidRx = TrafficStats.getUidRxBytes(uid)
 
